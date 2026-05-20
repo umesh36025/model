@@ -1,0 +1,251 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  buyer
+  owner
+  broker
+  admin
+}
+
+enum PropertyType {
+  apartment
+  villa
+  plot
+  commercial
+  pg
+  farmhouse
+  warehouse
+  office
+}
+
+enum ListingType {
+  sale
+  rent
+  lease
+}
+
+enum PropertyStatus {
+  pending
+  active
+  sold
+  rented
+  inactive
+}
+
+enum SubscriptionPlan {
+  free
+  basic
+  premium
+  builder
+}
+
+enum TransactionType {
+  commission
+  subscription
+  featured
+  lead
+  service
+}
+
+enum TransactionStatus {
+  pending
+  completed
+  failed
+  refunded
+}
+
+enum LeadStatus {
+  new
+  contacted
+  visited
+  negotiating
+  closed
+  lost
+}
+
+model User {
+  id                 String           @id @default(uuid())
+  name               String
+  email              String           @unique
+  phone              String           @unique
+  password           String
+  role               UserRole         @default(buyer)
+  avatar             String?
+  isVerified         Boolean          @default(false)
+  aadhaarVerified    Boolean          @default(false)
+  panVerified        Boolean          @default(false)
+  aadhaarNumber      String?
+  panNumber          String?
+  subscription       SubscriptionPlan @default(free)
+  subscriptionExpiry DateTime?
+  isActive           Boolean          @default(true)
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  properties         Property[]
+  leadsAsBuyer       Lead[]           @relation("BuyerLeads")
+  leadsAsOwner       Lead[]           @relation("OwnerLeads")
+  sentMessages       Message[]        @relation("SentMessages")
+  receivedMessages   Message[]        @relation("ReceivedMessages")
+  transactions       Transaction[]
+  favorites          Favorite[]
+  reviews            Review[]
+
+  @@index([email])
+  @@index([phone])
+  @@index([role])
+}
+
+model Property {
+  id              String         @id @default(uuid())
+  title           String
+  description     String         @db.Text
+  type            PropertyType
+  listingType     ListingType
+  status          PropertyStatus @default(pending)
+  price           Float
+  priceNegotiable Boolean        @default(false)
+  area            Float
+  areaUnit        String         @default("sqft")
+  bedrooms        Int?
+  bathrooms       Int?
+  floors          Int?
+  totalFloors     Int?
+  furnishing      String?
+  facing          String?
+  age             Int?
+  amenities       String[]
+  images          String[]
+  videos          String[]
+  address         String
+  city            String
+  state           String
+  pincode         String
+  locality        String
+  lat             Float?
+  lng             Float?
+  isFeatured      Boolean        @default(false)
+  featuredUntil   DateTime?
+  isVerified      Boolean        @default(false)
+  reraNumber      String?
+  views           Int            @default(0)
+  commission      Float          @default(0.01)
+  availableFrom   DateTime?
+  rejectionReason String?
+  ownerId         String
+  owner           User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  leads           Lead[]
+  favorites       Favorite[]
+  transactions    Transaction[]
+  reviews         Review[]
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([city])
+  @@index([type])
+  @@index([listingType])
+  @@index([status])
+  @@index([isFeatured])
+  @@index([ownerId])
+  @@index([price])
+}
+
+model Lead {
+  id          String     @id @default(uuid())
+  propertyId  String
+  property    Property   @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  buyerId     String
+  buyer       User       @relation("BuyerLeads", fields: [buyerId], references: [id], onDelete: Cascade)
+  ownerId     String
+  owner       User       @relation("OwnerLeads", fields: [ownerId], references: [id], onDelete: Cascade)
+  message     String
+  status      LeadStatus @default(new)
+  visitDate   DateTime?
+  notes       String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([propertyId])
+  @@index([buyerId])
+  @@index([ownerId])
+  @@index([status])
+}
+
+model Message {
+  id          String   @id @default(uuid())
+  senderId    String
+  sender      User     @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  receiverId  String
+  receiver    User     @relation("ReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
+  propertyId  String?
+  content     String
+  isRead      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@index([senderId])
+  @@index([receiverId])
+  @@index([propertyId])
+}
+
+model Transaction {
+  id                String            @id @default(uuid())
+  type              TransactionType
+  amount            Float
+  status            TransactionStatus @default(pending)
+  propertyId        String?
+  property          Property?         @relation(fields: [propertyId], references: [id])
+  userId            String
+  user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  razorpayOrderId   String?
+  razorpayPaymentId String?
+  description       String
+  metadata          Json?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  @@index([userId])
+  @@index([type])
+  @@index([status])
+}
+
+model Favorite {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  propertyId String
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, propertyId])
+}
+
+model Review {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  propertyId String
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  rating     Int
+  comment    String?
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, propertyId])
+}
+
+model OTP {
+  id        String   @id @default(uuid())
+  phone     String
+  otp       String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([phone])
+}
